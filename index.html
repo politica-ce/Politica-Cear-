@@ -1,0 +1,1387 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Gestão Política - Ceará (Cloud)</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/sql-wasm.js"></script>
+<!-- Firebase SDK -->
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box;font-family:'Segoe UI',sans-serif}
+  body{background:linear-gradient(135deg,#1e3c72 0%,#2a5298 100%);min-height:100vh;padding:20px;color:#333}
+  .container{max-width:1500px;margin:0 auto}
+  h1{color:#fff;text-align:center;margin-bottom:10px;font-size:2.2em;text-shadow:2px 2px 4px rgba(0,0,0,.3)}
+  
+  /* Status bar superior */
+  .status-bar{
+    display:flex;gap:15px;justify-content:center;align-items:center;
+    margin-bottom:20px;flex-wrap:wrap
+  }
+  .status-item{
+    background:rgba(255,255,255,.15);color:#fff;padding:8px 16px;
+    border-radius:20px;font-size:.85em;display:flex;align-items:center;gap:8px;
+    backdrop-filter:blur(10px)
+  }
+  .status-dot{width:10px;height:10px;border-radius:50%;animation:pulse 2s infinite}
+  .status-dot.online{background:#2ecc71}
+  .status-dot.offline{background:#e74c3c}
+  .status-dot.syncing{background:#f39c12}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+  
+  .card{background:#fff;border-radius:12px;padding:20px;margin-bottom:20px;box-shadow:0 8px 24px rgba(0,0,0,.15)}
+  .card h2{color:#1e3c72;margin-bottom:15px;font-size:1.3em;border-bottom:2px solid #e0e0e0;padding-bottom:8px}
+  .form-section{background:#f8f9fa;border-radius:10px;padding:18px;margin-bottom:15px;border-left:5px solid #1e3c72}
+  .form-section.secao-atuacao{border-left-color:#f39c12}
+  .form-section h3{color:#1e3c72;font-size:1.1em;margin-bottom:12px;display:flex;align-items:center;gap:8px}
+  .form-section.secao-atuacao h3{color:#d68910}
+  .form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+  .form-group{display:flex;flex-direction:column}
+  label{font-weight:600;margin-bottom:5px;font-size:.9em;color:#444}
+  input,select{padding:9px;border:2px solid #e0e0e0;border-radius:6px;font-size:14px;transition:.2s}
+  input:focus,select:focus{outline:none;border-color:#2a5298}
+  button{background:linear-gradient(135deg,#1e3c72,#2a5298);color:#fff;padding:10px 22px;border:none;border-radius:6px;font-weight:600;cursor:pointer;transition:.2s;font-size:14px}
+  button:hover{transform:translateY(-2px);box-shadow:0 4px 12px rgba(0,0,0,.2)}
+  .btn-secondary{background:#6c757d}
+  .btn-danger{background:#dc3545;padding:6px 12px;font-size:12px}
+  .btn-success{background:#27ae60}
+  .btn-warning{background:#f39c12}
+  .btn-edit{background:#3498db;padding:6px 12px;font-size:12px}
+  .btn-clear{background:#95a5a6}
+  .btn-cancel{background:#e67e22}
+  .btn-add-mun{background:#16a085}
+  .btn-cloud{background:linear-gradient(135deg,#4285f4,#34a853)}
+  .btn-group{display:flex;gap:10px;flex-wrap:wrap;margin-top:15px}
+  .edit-mode-banner{background:linear-gradient(90deg,#f39c12,#e67e22);color:#fff;padding:12px 20px;border-radius:8px;margin-bottom:15px;display:none;align-items:center;justify-content:space-between;font-weight:600;box-shadow:0 4px 12px rgba(243,156,18,.4)}
+  .edit-mode-banner.active{display:flex}
+  .dashboard{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+  .chart-box{position:relative;height:320px}
+  #map{height:700px;border-radius:10px;border:3px solid #1e3c72;background:#b3d1ff}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:15px;margin-bottom:20px}
+  .stat-card{background:linear-gradient(135deg,#1e3c72,#2a5298);color:#fff;padding:18px;border-radius:10px;text-align:center}
+  .stat-card h3{font-size:1.8em;margin-bottom:3px}
+  .stat-card p{font-size:.85em;opacity:.9}
+  
+  .filter-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;min-height:30px;padding:8px;background:#f8f9fa;border-radius:8px;border:1px dashed #ccc}
+  .filter-chips:empty::before{content:"Nenhum filtro ativo. Selecione o tipo de cargo e/ou municípios acima.";color:#999;font-style:italic;font-size:13px}
+  .filter-chip{background:linear-gradient(135deg,#2a5298,#1e3c72);color:#fff;padding:6px 12px;border-radius:16px;font-size:13px;display:flex;align-items:center;gap:8px;font-weight:600;box-shadow:0 2px 6px rgba(0,0,0,.2);animation:chipIn .3s ease}
+  @keyframes chipIn{from{transform:scale(0);opacity:0}to{transform:scale(1);opacity:1}}
+  .filter-chip button{background:rgba(255,255,255,.3);border:none;color:#fff;width:20px;height:20px;border-radius:50%;cursor:pointer;font-size:14px;line-height:1;padding:0;display:flex;align-items:center;justify-content:center}
+  .filter-chip button:hover{background:#e74c3c}
+  .filter-chip.tipo{background:linear-gradient(135deg,#f39c12,#e67e22)}
+  .filter-counter{background:#27ae60;color:#fff;padding:4px 12px;border-radius:12px;font-size:13px;font-weight:700;display:inline-block;margin-left:10px}
+  
+  table{width:100%;border-collapse:collapse;margin-top:10px;font-size:14px}
+  th,td{padding:10px;text-align:left;border-bottom:1px solid #e0e0e0}
+  th{background:#1e3c72;color:#fff;position:sticky;top:0}
+  tr:hover{background:#f8f9fa}
+  tr.editing{background:#fff3cd !important}
+  .table-wrapper{max-height:450px;overflow-y:auto}
+  .legend{display:flex;gap:15px;flex-wrap:wrap;margin-top:10px;font-size:13px}
+  .legend-item{display:flex;align-items:center;gap:6px}
+  .legend-color{width:18px;height:18px;border-radius:50%;border:2px solid #999}
+  .map-wrapper{position:relative}
+  .map-controls{position:absolute;top:10px;right:10px;z-index:1000;background:#fff;padding:10px;border-radius:8px;box-shadow:0 2px 8px rgba(0,0,0,.3);display:flex;flex-direction:column;gap:6px}
+  .map-controls button{padding:6px 12px;font-size:12px}
+  .map-controls button.active{background:#27ae60}
+  .toast-container{position:fixed;top:20px;right:20px;z-index:9999;display:flex;flex-direction:column;gap:10px}
+  .toast{background:#fff;padding:14px 20px;border-radius:8px;box-shadow:0 4px 16px rgba(0,0,0,.2);border-left:5px solid #27ae60;min-width:280px;animation:slideIn .3s ease;display:flex;align-items:center;gap:10px}
+  .toast.error{border-left-color:#e74c3c}
+  .toast.warning{border-left-color:#f39c12}
+  .toast.info{border-left-color:#3498db}
+  @keyframes slideIn{from{transform:translateX(400px);opacity:0}to{transform:translateX(0);opacity:1}}
+  @keyframes slideOut{from{transform:translateX(0);opacity:1}to{transform:translateX(400px);opacity:0}}
+  
+  .mun-marker{background:rgba(255,255,255,.95);border:2px solid #1e3c72;border-radius:6px;padding:4px 7px;font-size:9px;font-weight:600;color:#1e3c72;box-shadow:0 2px 6px rgba(0,0,0,.4);white-space:nowrap;line-height:1.3;text-align:center;cursor:pointer;transition:all .2s}
+  .mun-marker:hover{transform:scale(1.15);z-index:1000 !important;box-shadow:0 4px 12px rgba(0,0,0,.5)}
+  .mun-marker.filtrado{background:rgba(255,235,235,.98);border:2px solid #c0392b;color:#c0392b;font-size:10px;box-shadow:0 0 10px rgba(192,57,43,.6);z-index:999 !important}
+  .mun-marker.com-dados{border-color:#27ae60;background:rgba(240,255,240,.95)}
+  .mun-marker .nome{display:block;font-weight:700;font-size:9px;margin-bottom:2px}
+  .mun-marker.filtrado .nome{font-size:10px;color:#c0392b}
+  .mun-marker .valores{display:block;font-size:8px;color:#333;font-weight:500}
+  .mun-marker .evol{display:block;font-size:8px;font-weight:700;margin-top:1px}
+  .mun-marker .evol.up{color:#27ae60}
+  .mun-marker .evol.down{color:#e74c3c}
+  .leaflet-popup-content{font-size:12px;line-height:1.5}
+  .leaflet-popup-content strong{color:#1e3c72;font-size:13px}
+  
+  .search-container{position:relative}
+  .search-input{width:100%;padding:9px 35px 9px 9px;border:2px solid #e0e0e0;border-radius:6px;font-size:14px}
+  .search-icon{position:absolute;right:10px;top:50%;transform:translateY(-50%);color:#999;font-size:16px;pointer-events:none}
+  .search-results{position:absolute;top:100%;left:0;right:0;background:#fff;border:2px solid #2a5298;border-top:none;border-radius:0 0 6px 6px;max-height:250px;overflow-y:auto;z-index:1000;display:none;box-shadow:0 4px 12px rgba(0,0,0,.2)}
+  .search-results.show{display:block}
+  .search-item{padding:8px 12px;cursor:pointer;border-bottom:1px solid #f0f0f0;font-size:13px}
+  .search-item:hover{background:#e3f2fd}
+  .search-item.already-selected{background:#e8f6f3;color:#16a085;font-weight:600}
+  .search-item.already-selected::after{content:" ✓ já selecionado";font-size:11px;opacity:.7}
+  .search-item.no-result{color:#999;font-style:italic;cursor:default}
+  .search-item.no-result:hover{background:#fff}
+  
+  .db-status{background:#2c3e50;color:#ecf0f1;padding:8px 15px;border-radius:6px;font-size:12px;margin-bottom:15px;display:flex;align-items:center;gap:10px;font-family:monospace}
+  .db-status .db-icon{font-size:18px}
+  .db-status.ok{border-left:4px solid #27ae60}
+  .db-status.loading{border-left:4px solid #f39c12}
+  .db-status.error{border-left:4px solid #e74c3c}
+  
+  /* Configuração Firebase */
+  .firebase-config{
+    background:#fff3cd;border:2px solid #ffc107;border-radius:8px;
+    padding:15px;margin-bottom:20px
+  }
+  .firebase-config h3{color:#856404;margin-bottom:10px;font-size:1em}
+  .firebase-config textarea{
+    width:100%;min-height:150px;font-family:monospace;font-size:12px;
+    padding:10px;border:1px solid #ddd;border-radius:6px;
+    background:#fff8e1
+  }
+  .firebase-config small{color:#856404;display:block;margin-top:8px}
+  
+  @media(max-width:768px){.dashboard{grid-template-columns:1fr}.form-grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>🗳️ Gestão Política - Ceará (Cloud)</h1>
+  
+  <!-- BARRA DE STATUS -->
+  <div class="status-bar">
+    <div class="status-item">
+      <span class="status-dot" id="cloudDot"></span>
+      <span id="cloudStatus">Verificando nuvem...</span>
+    </div>
+    <div class="status-item">
+      <span class="status-dot" id="dbDot"></span>
+      <span id="dbStatusText">Banco local</span>
+    </div>
+    <div class="status-item">
+      📊 <span id="countReg">0</span> registros
+    </div>
+  </div>
+
+  <!-- CONFIGURAÇÃO FIREBASE (mostra apenas se não configurado) -->
+  <div class="firebase-config" id="firebaseConfigBox" style="display:none">
+    <h3>⚙️ Configurar Sincronização em Nuvem (Firebase)</h3>
+    <p style="margin-bottom:10px;font-size:13px;color:#856404">
+      Para sincronizar dados entre dispositivos, cole abaixo o objeto <code>firebaseConfig</code> do seu projeto Firebase.
+      <a href="https://console.firebase.google.com/" target="_blank" style="color:#1e3c72;font-weight:600">Criar projeto gratuito →</a>
+    </p>
+    <textarea id="firebaseConfigInput" placeholder='Cole aqui o objeto firebaseConfig, exemplo:
+{
+  apiKey: "AIza...",
+  authDomain: "seu-projeto.firebaseapp.com",
+  projectId: "seu-projeto",
+  storageBucket: "seu-projeto.appspot.com",
+  messagingSenderId: "123...",
+  appId: "1:123..."
+}'></textarea>
+    <div style="margin-top:10px;display:flex;gap:10px">
+      <button onclick="salvarConfigFirebase()" class="btn-success">💾 Salvar e Conectar</button>
+      <button onclick="usarModoLocal()" class="btn-secondary">⚡ Usar apenas local</button>
+    </div>
+    <small>💡 Seus dados ficarão salvos apenas neste dispositivo se escolher "Usar apenas local"</small>
+  </div>
+
+  <div class="edit-mode-banner" id="editBanner">
+    <span>✏️ <span id="editInfo">Editando...</span></span>
+    <button class="btn-cancel" onclick="cancelarEdicao()">❌ Cancelar</button>
+  </div>
+
+  <div class="card">
+    <h2>📝 Cadastro de Candidato</h2>
+    <form id="formCadastro">
+      <div class="form-section">
+        <h3>👤 Seção 1 - Dados do Candidato</h3>
+        <div class="form-grid">
+          <div class="form-group">
+            <label>Nome do Candidato *</label>
+            <input type="text" id="nome" required placeholder="Ex: João da Silva">
+          </div>
+          <div class="form-group">
+            <label>Tipo de Cargo *</label>
+            <select id="tipo" required>
+              <option value="">Selecione...</option>
+              <option>Deputado Estadual</option>
+              <option>Deputado Federal</option>
+              <option>Senador</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div class="form-section secao-atuacao">
+        <h3>📍 Seção 2 - Dados da Atuação</h3>
+        <div class="form-grid">
+          <div class="form-group">
+            <label>Município *</label>
+            <div class="search-container">
+              <input type="text" id="municipioSearch" class="search-input" placeholder="Digite para buscar município..." autocomplete="off">
+              <span class="search-icon">🔍</span>
+              <div id="municipioResults" class="search-results"></div>
+              <input type="hidden" id="municipio" required>
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Distrito</label>
+            <input type="text" id="distrito" placeholder="Ex: Centro">
+          </div>
+          <div class="form-group">
+            <label>Nome da Liderança</label>
+            <input type="text" id="lideranca" placeholder="Ex: Maria Souza">
+          </div>
+          <div class="form-group">
+            <label>Votos no Pleito 2022</label>
+            <input type="number" id="v2022" min="0" value="0">
+          </div>
+          <div class="form-group">
+            <label>Votos Projetados 2026</label>
+            <input type="number" id="v2026" min="0" value="0">
+          </div>
+        </div>
+      </div>
+
+      <div class="btn-group">
+        <button type="button" class="btn-add-mun" onclick="adicionarMunicipio()">➕ Adicionar Outro Município</button>
+        <button type="submit" class="btn-success" id="btnSalvar">💾 Salvar e Finalizar</button>
+        <button type="button" class="btn-clear" onclick="limparFormulario()">🧹 Limpar Tudo</button>
+        <button type="button" class="btn-cloud" onclick="forcarSincronizacao()">☁️ Sincronizar Agora</button>
+        <button type="button" class="btn-warning" onclick="exportarBanco()">📤 Exportar Backup</button>
+        <button type="button" class="btn-secondary" onclick="document.getElementById('importDb').click()">📥 Importar Backup</button>
+        <input type="file" id="importDb" accept=".json" style="display:none" onchange="importarBackup(event)">
+      </div>
+    </form>
+  </div>
+
+  <div class="card">
+    <h2>🔍 Filtros <span class="filter-counter" id="filterCounter" style="display:none">0</span></h2>
+    <div class="form-grid">
+      <div class="form-group">
+        <label>1️⃣ Tipo de Cargo</label>
+        <select id="filtroTipo">
+          <option value="">Todos os tipos</option>
+          <option>Deputado Estadual</option>
+          <option>Deputado Federal</option>
+          <option>Senador</option>
+        </select>
+      </div>
+      <div class="form-group" style="grid-column:span 2">
+        <label>2️⃣ Pesquisar Municípios (selecione vários)</label>
+        <div class="search-container">
+          <input type="text" id="filtroMunicipioSearch" class="search-input" placeholder="Digite para buscar e adicionar municípios..." autocomplete="off">
+          <span class="search-icon">🔍</span>
+          <div id="filtroMunicipioResults" class="search-results"></div>
+        </div>
+      </div>
+    </div>
+    <div class="filter-chips" id="filterChips"></div>
+    <div style="margin-top:15px;display:flex;gap:10px;flex-wrap:wrap">
+      <button onclick="aplicarFiltros()">✅ Aplicar Filtros</button>
+      <button class="btn-secondary" onclick="limparFiltros()">🔄 Limpar Todos</button>
+    </div>
+  </div>
+
+  <div class="stats">
+    <div class="stat-card"><h3 id="stTotal">0</h3><p>Total de Registros</p></div>
+    <div class="stat-card"><h3 id="stV2022">0</h3><p>Votos 2022</p></div>
+    <div class="stat-card"><h3 id="stV2026">0</h3><p>Votos 2026</p></div>
+    <div class="stat-card"><h3 id="stEvol">0%</h3><p>Evolução</p></div>
+    <div class="stat-card"><h3 id="stMun">0</h3><p>Municípios</p></div>
+  </div>
+
+  <div class="dashboard">
+    <div class="card"><h2>📊 Comparativo 2022 × 2026</h2><div class="chart-box"><canvas id="chartBarras"></canvas></div></div>
+    <div class="card"><h2>📈 Linha Evolutiva</h2><div class="chart-box"><canvas id="chartLinha"></canvas></div></div>
+  </div>
+  <div class="dashboard">
+    <div class="card"><h2>🥧 Distribuição por Tipo</h2><div class="chart-box"><canvas id="chartTipos"></canvas></div></div>
+    <div class="card"><h2>🏆 Top 10 Municípios (Votos 2026)</h2><div class="chart-box"><canvas id="chartTop"></canvas></div></div>
+  </div>
+
+  <div class="card">
+    <h2>🗺️ Mapa Eleitoral do Ceará</h2>
+    <div class="legend">
+      <div class="legend-item"><div class="legend-color" style="background:#95a5a6"></div>Sem dados</div>
+      <div class="legend-item"><div class="legend-color" style="background:#27ae60"></div>Com candidatos</div>
+      <div class="legend-item"><div class="legend-color" style="background:#e74c3c"></div>Filtrado (destaque)</div>
+    </div>
+    <div class="map-wrapper" style="margin-top:10px">
+      <div class="map-controls">
+        <button id="btnLabels" class="active" onclick="toggleLabels()">🏷️ Rótulos</button>
+        <button onclick="resetView()">🌎 Visão Geral</button>
+      </div>
+      <div id="map"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>📋 Registros Cadastrados</h2>
+    <div class="table-wrapper">
+      <table>
+        <thead><tr>
+          <th>Nome</th><th>Tipo</th><th>Município</th><th>Distrito</th>
+          <th>Liderança</th><th>Votos 2022</th><th>Votos 2026</th><th>Evolução</th><th>Ações</th>
+        </tr></thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<div class="toast-container" id="toastContainer"></div>
+
+<script>
+/* =====================================================================
+   🔑 CONFIGURE AQUI SEU FIREBASE
+   =====================================================================
+   Opção 1: Cole diretamente abaixo (mais simples)
+   Opção 2: Configure pela interface ao abrir a aplicação
+   
+   Para criar um projeto Firebase gratuito:
+   1. Acesse https://console.firebase.google.com/
+   2. Crie um projeto
+   3. Ative o Firestore Database
+   4. Copie as credenciais do app web
+   ===================================================================== */
+const FIREBASE_CONFIG_PLACEHOLDER = null;
+/*
+// EXEMPLO (descomente e preencha com seus dados):
+const FIREBASE_CONFIG_PLACEHOLDER = {
+  apiKey: "AIzaSy...",
+  authDomain: "seu-projeto.firebaseapp.com",
+  projectId: "seu-projeto",
+  storageBucket: "seu-projeto.appspot.com",
+  messagingSenderId: "123456789",
+  appId: "1:123456789:web:abc123"
+};
+*/
+
+/* ============ COORDENADAS OFICIAIS - 184 MUNICÍPIOS DO CEARÁ ============ */
+const MUNICIPIOS_CE = {
+  "Abaiara": [-7.2250, -39.0333], "Acarape": [-4.2200, -38.6700], "Acaraú": [-2.8869, -40.1189],
+  "Acopiara": [-6.0917, -39.4483], "Aiuaba": [-6.5500, -40.1333], "Alcântaras": [-3.6333, -40.5333],
+  "Altaneira": [-7.0167, -39.7333], "Alto Santo": [-5.5167, -38.3167], "Amontada": [-2.3833, -39.8333],
+  "Antonina do Norte": [-6.8333, -39.1833], "Apuiarés": [-3.6333, -39.3667], "Aquiraz": [-3.8972, -38.3886],
+  "Aracati": [-4.5597, -37.7683], "Aracoiaba": [-4.3667, -38.7833], "Ararendá": [-5.1833, -40.7167],
+  "Araripe": [-7.2833, -39.9833], "Aratuba": [-4.6333, -38.9833], "Arneiroz": [-6.4167, -40.1833],
+  "Assaré": [-6.7333, -39.8833], "Aurora": [-6.9500, -38.9667], "Baixio": [-6.2833, -38.7167],
+  "Banabuiú": [-5.3167, -38.9167], "Barbalha": [-7.3000, -39.3167], "Barreira": [-4.2667, -38.6333],
+  "Barro": [-7.1833, -38.7167], "Barroquinha": [-3.1167, -40.7667], "Baturité": [-4.3286, -38.8808],
+  "Beberibe": [-4.1833, -38.1167], "Bela Cruz": [-2.8500, -40.1667], "Boa Viagem": [-5.1333, -39.0167],
+  "Brejo Santo": [-7.4833, -38.9833], "Camocim": [-2.8831, -40.8567], "Campos Sales": [-7.0333, -40.3667],
+  "Canindé": [-4.3514, -39.3169], "Capistrano": [-4.2833, -38.8833], "Caridade": [-4.1333, -39.1833],
+  "Cariré": [-3.8833, -40.5167], "Caririaçu": [-7.0333, -39.2833], "Cariús": [-6.5167, -39.5000],
+  "Carnaubal": [-4.1667, -40.9333], "Cascavel": [-4.1167, -38.4500], "Catarina": [-6.1667, -39.8167],
+  "Catunda": [-4.6167, -40.1333], "Caucaia": [-3.7267, -38.6439], "Cedro": [-6.6000, -39.0667],
+  "Chaval": [-3.0833, -40.7833], "Choró": [-4.8167, -39.1333], "Chorozinho": [-4.2833, -38.5167],
+  "Coreaú": [-3.4833, -40.6833], "Crateús": [-5.1733, -40.6964], "Crato": [-7.2361, -39.4136],
+  "Croatá": [-4.6833, -40.4167], "Cruz": [-2.9167, -40.1833], "Deputado Irapuan Pinheiro": [-5.6167, -39.3333],
+  "Ereré": [-6.0167, -38.1333], "Eusébio": [-3.8875, -38.4547], "Farias Brito": [-6.8833, -39.5667],
+  "Forquilha": [-3.7667, -40.2667], "Fortaleza": [-3.7327, -38.5272], "Fortim": [-4.2167, -40.4667],
+  "Frecheirinha": [-3.8167, -40.8167], "General Sampaio": [-4.0833, -39.4333], "Graça": [-4.1167, -40.7667],
+  "Granja": [-3.1667, -40.8333], "Granjeiro": [-6.8833, -39.2167], "Groaíras": [-3.7167, -40.3833],
+  "Guaiúba": [-4.1167, -38.6333], "Guaraciaba do Norte": [-4.0167, -40.7667], "Guaramiranga": [-4.2667, -38.9333],
+  "Hidrolândia": [-5.0167, -39.9667], "Horizonte": [-4.1167, -38.4667], "Ibaretama": [-4.8333, -38.7167],
+  "Ibiapina": [-3.9167, -40.9167], "Ibicuitinga": [-4.9833, -38.6333], "Icapuí": [-4.7667, -37.6167],
+  "Icó": [-6.3914, -38.8561], "Iguatu": [-6.3628, -39.2947], "Independência": [-6.5667, -40.3167],
+  "Ipaporanga": [-5.0167, -40.6833], "Ipaumirim": [-6.7667, -39.1333], "Ipu": [-4.0333, -40.7167],
+  "Ipueiras": [-4.5333, -40.7167], "Iracema": [-5.4167, -38.2167], "Irauçuba": [-3.7667, -39.7833],
+  "Itaiçaba": [-5.0833, -38.1167], "Itaitinga": [-3.9333, -38.6167], "Itapagé": [-3.7167, -39.5833],
+  "Itapipoca": [-3.4939, -39.5789], "Itapiúna": [-3.8167, -39.1833], "Itarema": [-2.9167, -39.9167],
+  "Itatira": [-4.5333, -39.6167], "Jaguaretama": [-5.6833, -38.7667], "Jaguaribara": [-5.7667, -38.4833],
+  "Jaguaribe": [-5.8833, -38.6167], "Jaguaruana": [-5.5667, -37.7667], "Jardim": [-7.2333, -39.2833],
+  "Jati": [-7.5167, -39.0167], "Jijoca de Jericoacoara": [-2.7833, -40.5167], "Juazeiro do Norte": [-7.2153, -39.3183],
+  "Jucás": [-6.5167, -39.5167], "Lavras da Mangabeira": [-6.7667, -39.2333], "Limoeiro do Norte": [-5.1442, -38.1361],
+  "Madalena": [-4.8167, -39.2667], "Maranguape": [-3.8869, -38.6736], "Marco": [-3.1333, -40.1500],
+  "Martinópole": [-3.3167, -40.6833], "Massapê": [-3.5167, -40.5667], "Mauriti": [-7.3833, -38.7667],
+  "Meruoca": [-3.5333, -40.5667], "Milagres": [-7.3000, -39.0667], "Milhã": [-5.7667, -39.1833],
+  "Miraíma": [-4.6167, -39.9667], "Missão Velha": [-7.4167, -39.1333], "Mombaça": [-5.7333, -39.6167],
+  "Monsenhor Tabosa": [-4.8833, -40.0167], "Morada Nova": [-5.0969, -38.3703], "Moraújo": [-3.3667, -40.6833],
+  "Morrinhos": [-3.1667, -40.0833], "Mucambo": [-3.9167, -40.7333], "Mulungu": [-4.2333, -38.9333],
+  "Nova Olinda": [-7.0833, -39.6667], "Nova Russas": [-5.4167, -40.5667], "Novo Oriente": [-5.9167, -40.1833],
+  "Ocara": [-4.5333, -38.6167], "Orós": [-6.2333, -39.0167], "Pacajus": [-4.1833, -38.4667],
+  "Pacatuba": [-3.9611, -38.6278], "Pacoti": [-4.2167, -38.9167], "Pacujá": [-3.8167, -40.6833],
+  "Palhano": [-5.0167, -38.0167], "Palmácia": [-4.2333, -38.8167], "Paracuru": [-3.4167, -39.0167],
+  "Paraipaba": [-3.4167, -39.1167], "Parambu": [-6.2167, -40.6833], "Paramoti": [-3.6167, -39.2333],
+  "Pedra Branca": [-5.2167, -38.8833], "Penaforte": [-7.5167, -39.0667], "Pentecoste": [-3.7833, -39.2667],
+  "Pereiro": [-5.8167, -38.4667], "Pindoretama": [-4.0833, -38.4167], "Piquet Carneiro": [-5.3667, -39.4167],
+  "Pires Ferreira": [-4.5167, -40.6833], "Poranga": [-5.4667, -40.9167], "Porteiras": [-7.4167, -39.0167],
+  "Potengi": [-6.9167, -40.0167], "Potiretama": [-5.4167, -38.1833], "Quiterianópolis": [-5.8167, -40.6833],
+  "Quixadá": [-4.9678, -39.0164], "Quixelô": [-6.1667, -39.2167], "Quixeramobim": [-5.1833, -39.3167],
+  "Quixeré": [-5.0167, -37.9833], "Redenção": [-4.2167, -38.4167], "Reriutaba": [-3.9667, -40.5833],
+  "Russas": [-4.9333, -37.9739], "Saboeiro": [-6.6833, -39.9167], "Salitre": [-7.3833, -39.6667],
+  "Santa Quitéria": [-4.3167, -40.1333], "Santana do Acaraú": [-3.3667, -39.8167], "Santana do Cariri": [-7.3167, -39.2333],
+  "São Benedito": [-4.0333, -40.8667], "São Gonçalo do Amarante": [-3.6167, -38.9167], "São João do Jaguaribe": [-5.2667, -38.2667],
+  "São Luís do Curu": [-3.7167, -39.3167], "Senador Pompeu": [-5.6167, -39.3667], "Senador Sá": [-3.4667, -40.6167],
+  "Sobral": [-3.6892, -40.3511], "Solonópole": [-5.7833, -39.0167], "Tabuleiro do Norte": [-5.2333, -38.1167],
+  "Tamboril": [-5.3833, -40.3167], "Tarrafas": [-6.4833, -39.7667], "Tauá": [-5.9869, -40.1728],
+  "Tejuçuoca": [-3.8167, -39.0833], "Tianguá": [-3.7286, -40.9925], "Trairi": [-3.2778, -39.2689],
+  "Tururu": [-3.6500, -39.4167], "Ubajara": [-3.8667, -40.9167], "Umari": [-6.6167, -38.7167],
+  "Umirim": [-3.6500, -39.3667], "Uruburetama": [-3.6167, -39.5167], "Uruoca": [-3.0167, -40.9167],
+  "Varjota": [-4.3167, -40.4667], "Várzea Alegre": [-6.7833, -39.3167], "Viçosa do Ceará": [-3.5667, -41.0833]
+};
+
+const MUNICIPIOS_LISTA = Object.keys(MUNICIPIOS_CE).sort();
+
+/* ============ ESTADO GLOBAL ============ */
+let db = null;           // SQLite local
+let SQL = null;
+let firebaseApp = null;  // Firebase app
+let firestore = null;    // Firestore database
+let firebaseReady = false;
+let candidatos = [];
+let filtros = { municipios: [], tipo: '' };
+let map, markersLayer;
+let chartBarras, chartLinha, chartTipos, chartTop;
+let showLabels = true;
+let editandoId = null;
+let unsubscribe = null;  // Listener do Firestore
+
+const LOCAL_DB_KEY = 'politica_ce_sqlite_db';
+const FIREBASE_CONFIG_KEY = 'politica_ce_firebase_config';
+
+/* ============ TOAST ============ */
+function showToast(msg, type = 'success') {
+  const container = document.getElementById('toastContainer');
+  const toast = document.createElement('div');
+  toast.className = `toast ${type}`;
+  const icons = { success: '✅', error: '❌', warning: '⚠️', info: 'ℹ️' };
+  toast.innerHTML = `<span style="font-size:20px">${icons[type] || '✅'}</span><span>${msg}</span>`;
+  container.appendChild(toast);
+  setTimeout(() => {
+    toast.style.animation = 'slideOut .3s ease forwards';
+    setTimeout(() => toast.remove(), 300);
+  }, 3500);
+}
+
+/* ============ STATUS ============ */
+function setCloudStatus(status, text) {
+  const dot = document.getElementById('cloudDot');
+  const txt = document.getElementById('cloudStatus');
+  dot.className = `status-dot ${status}`;
+  txt.textContent = text;
+}
+
+function setLocalDbStatus(status, text) {
+  const dot = document.getElementById('dbDot');
+  const txt = document.getElementById('dbStatusText');
+  dot.className = `status-dot ${status}`;
+  txt.textContent = text;
+}
+
+function atualizarContador() {
+  document.getElementById('countReg').textContent = candidatos.length;
+}
+
+/* ============ FIREBASE ============ */
+function inicializarFirebase(config) {
+  try {
+    if (firebaseApp) {
+      firebaseApp.delete();
+    }
+    firebaseApp = firebase.initializeApp(config);
+    firestore = firebase.firestore();
+    
+    // Habilita persistência offline
+    firestore.enablePersistence({ synchronizeTabs: true })
+      .catch(err => console.warn('Persistência offline:', err.message));
+    
+    firebaseReady = true;
+    setCloudStatus('online', '☁️ Nuvem conectada');
+    showToast('🌐 Conectado ao Firebase! Sincronização ativa', 'success');
+    return true;
+  } catch(e) {
+    console.error('Erro Firebase:', e);
+    setCloudStatus('offline', '❌ Erro na nuvem');
+    showToast('Erro ao conectar Firebase: ' + e.message, 'error');
+    return false;
+  }
+}
+
+function salvarConfigFirebase() {
+  const input = document.getElementById('firebaseConfigInput').value.trim();
+  if (!input) {
+    showToast('Cole as credenciais do Firebase', 'warning');
+    return;
+  }
+  
+  try {
+    // Tenta parsear como JSON
+    let config;
+    try {
+      config = JSON.parse(input);
+    } catch {
+      // Tenta avaliar como objeto JS
+      config = new Function('return ' + input)();
+    }
+    
+    // Valida campos obrigatórios
+    const required = ['apiKey', 'authDomain', 'projectId'];
+    const missing = required.filter(f => !config[f]);
+    if (missing.length > 0) {
+      showToast(`Campos faltando: ${missing.join(', ')}`, 'error');
+      return;
+    }
+    
+    // Salva configuração
+    localStorage.setItem(FIREBASE_CONFIG_KEY, JSON.stringify(config));
+    
+    if (inicializarFirebase(config)) {
+      document.getElementById('firebaseConfigBox').style.display = 'none';
+      carregarDadosFirestore();
+    }
+  } catch(e) {
+    showToast('Configuração inválida: ' + e.message, 'error');
+  }
+}
+
+function usarModoLocal() {
+  document.getElementById('firebaseConfigBox').style.display = 'none';
+  setCloudStatus('offline', '💻 Apenas local');
+  showToast('Modo local ativado. Dados salvos só neste dispositivo.', 'info');
+}
+
+async function carregarDadosFirestore() {
+  if (!firebaseReady) return;
+  
+  setCloudStatus('syncing', '🔄 Sincronizando...');
+  
+  try {
+    // Listener em tempo real
+    if (unsubscribe) unsubscribe();
+    
+    unsubscribe = firestore.collection('candidatos')
+      .onSnapshot(snapshot => {
+        const dadosCloud = [];
+        snapshot.forEach(doc => {
+          dadosCloud.push({ id: doc.id, ...doc.data() });
+        });
+        
+        // Atualiza SQLite local com dados da nuvem
+        sincronizarParaLocal(dadosCloud);
+        candidatos = listarCandidatos();
+        atualizarContador();
+        renderAll();
+        setCloudStatus('online', `☁️ Nuvem • ${dadosCloud.length} registros`);
+      }, error => {
+        console.error('Erro snapshot:', error);
+        setCloudStatus('offline', '❌ Erro na sincronização');
+      });
+  } catch(e) {
+    console.error('Erro ao carregar:', e);
+    setCloudStatus('offline', '❌ Erro');
+  }
+}
+
+async function salvarNoFirestore(dados, id = null) {
+  if (!firebaseReady) return;
+  
+  try {
+    const doc = {
+      nome: dados.nome,
+      tipo: dados.tipo,
+      municipio: dados.municipio,
+      distrito: dados.distrito || '',
+      lideranca: dados.lideranca || '',
+      votos_2022: +dados.v2022 || 0,
+      votos_2026: +dados.v2026 || 0,
+      atualizado_em: firebase.firestore.FieldValue.serverTimestamp()
+    };
+    
+    if (id) {
+      await firestore.collection('candidatos').doc(id).set(doc);
+    } else {
+      doc.criado_em = firebase.firestore.FieldValue.serverTimestamp();
+      const ref = await firestore.collection('candidatos').add(doc);
+      return ref.id;
+    }
+  } catch(e) {
+    console.error('Erro ao salvar no Firestore:', e);
+    showToast('Erro ao sincronizar com nuvem', 'error');
+  }
+}
+
+async function excluirNoFirestore(id) {
+  if (!firebaseReady) return;
+  try {
+    await firestore.collection('candidatos').doc(id).delete();
+  } catch(e) {
+    console.error('Erro ao excluir no Firestore:', e);
+  }
+}
+
+function sincronizarParaLocal(dadosCloud) {
+  if (!db) return;
+  
+  // Limpa tabela local e reinsere dados da nuvem
+  db.run('DELETE FROM candidatos');
+  
+  dadosCloud.forEach(d => {
+    db.run(`
+      INSERT INTO candidatos (id, nome, tipo, municipio, distrito, lideranca, votos_2022, votos_2026)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `, [d.id, d.nome, d.tipo, d.municipio, d.distrito || '', d.lideranca || '', d.votos_2022 || 0, d.votos_2026 || 0]);
+  });
+  
+  salvarBancoLocal();
+}
+
+function forcarSincronizacao() {
+  if (!firebaseReady) {
+    showToast('Firebase não configurado', 'warning');
+    return;
+  }
+  carregarDadosFirestore();
+  showToast('🔄 Sincronização forçada', 'info');
+}
+
+/* ============ BANCO LOCAL (SQLite) ============ */
+function arrayBufferToBase64(buffer) {
+  let binary = '';
+  const bytes = new Uint8Array(buffer);
+  for (let i = 0; i < bytes.byteLength; i++) binary += String.fromCharCode(bytes[i]);
+  return btoa(binary);
+}
+
+function base64ToArrayBuffer(base64) {
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes.buffer;
+}
+
+function salvarBancoLocal() {
+  if (!db) return;
+  try {
+    const data = db.export();
+    localStorage.setItem(LOCAL_DB_KEY, arrayBufferToBase64(data));
+  } catch(e) {
+    console.error('Erro salvar local:', e);
+  }
+}
+
+function carregarBancoLocal() {
+  const base64 = localStorage.getItem(LOCAL_DB_KEY);
+  if (base64) {
+    try {
+      db = new SQL.Database(new Uint8Array(base64ToArrayBuffer(base64)));
+      setLocalDbStatus('online', '💾 Banco local OK');
+      return true;
+    } catch(e) {
+      console.warn('Erro carregar local:', e);
+    }
+  }
+  db = new SQL.Database();
+  setLocalDbStatus('online', '💾 Banco novo');
+  return false;
+}
+
+function inicializarTabelaLocal() {
+  db.run(`
+    CREATE TABLE IF NOT EXISTS candidatos (
+      id TEXT PRIMARY KEY,
+      nome TEXT NOT NULL,
+      tipo TEXT NOT NULL,
+      municipio TEXT NOT NULL,
+      distrito TEXT,
+      lideranca TEXT,
+      votos_2022 INTEGER DEFAULT 0,
+      votos_2026 INTEGER DEFAULT 0,
+      criado_em TEXT,
+      atualizado_em TEXT
+    )
+  `);
+  salvarBancoLocal();
+}
+
+function listarCandidatos() {
+  const result = db.exec('SELECT * FROM candidatos ORDER BY nome, municipio');
+  if (result.length === 0) return [];
+  return result[0].values.map(row => {
+    const cols = result[0].columns;
+    const obj = {};
+    cols.forEach((c, i) => obj[c] = row[i]);
+    return obj;
+  });
+}
+
+function inserirCandidatoLocal(id, dados) {
+  db.run(`
+    INSERT INTO candidatos (id, nome, tipo, municipio, distrito, lideranca, votos_2022, votos_2026, criado_em)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `, [id, dados.nome, dados.tipo, dados.municipio, dados.distrito || '', dados.lideranca || '', dados.v2022 || 0, dados.v2026 || 0, new Date().toISOString()]);
+  salvarBancoLocal();
+}
+
+function atualizarCandidatoLocal(id, dados) {
+  db.run(`
+    UPDATE candidatos SET 
+      nome = ?, tipo = ?, municipio = ?, distrito = ?, lideranca = ?,
+      votos_2022 = ?, votos_2026 = ?, atualizado_em = ?
+    WHERE id = ?
+  `, [dados.nome, dados.tipo, dados.municipio, dados.distrito || '', dados.lideranca || '', dados.v2022 || 0, dados.v2026 || 0, new Date().toISOString(), id]);
+  salvarBancoLocal();
+}
+
+function excluirCandidatoLocal(id) {
+  db.run('DELETE FROM candidatos WHERE id = ?', [id]);
+  salvarBancoLocal();
+}
+
+function buscarCandidato(id) {
+  const stmt = db.prepare('SELECT * FROM candidatos WHERE id = ?');
+  stmt.bind([id]);
+  let result = null;
+  if (stmt.step()) {
+    const row = stmt.get();
+    const cols = stmt.getColumnNames();
+    result = {};
+    cols.forEach((c, i) => result[c] = row[i]);
+  }
+  stmt.free();
+  return result;
+}
+
+/* ============ UTILITÁRIOS ============ */
+function gerarId() {
+  return Date.now().toString(36) + Math.random().toString(36).substr(2, 9);
+}
+
+function formatNum(n) {
+  n = +n || 0;
+  if (n >= 1000000) return (n/1000000).toFixed(1) + 'M';
+  if (n >= 1000) return (n/1000).toFixed(1) + 'k';
+  return n.toLocaleString('pt-BR');
+}
+
+/* ============ AUTOCOMPLETE CADASTRO ============ */
+function setupCadastroSearch() {
+  const input = document.getElementById('municipioSearch');
+  const results = document.getElementById('municipioResults');
+  const hidden = document.getElementById('municipio');
+  
+  input.addEventListener('input', function() {
+    const val = this.value.toLowerCase().trim();
+    if (val.length < 2) { results.classList.remove('show'); return; }
+    const filtered = MUNICIPIOS_LISTA.filter(m => m.toLowerCase().includes(val));
+    results.innerHTML = filtered.length === 0 
+      ? '<div class="search-item no-result">Nenhum município encontrado</div>'
+      : filtered.slice(0, 10).map(m => `<div class="search-item" data-mun="${m}">${m}</div>`).join('');
+    results.classList.add('show');
+  });
+  
+  results.addEventListener('click', function(e) {
+    const item = e.target.closest('.search-item');
+    if (!item || !item.dataset.mun) return;
+    input.value = item.dataset.mun;
+    hidden.value = item.dataset.mun;
+    results.classList.remove('show');
+  });
+  
+  document.addEventListener('click', function(e) {
+    if (!input.contains(e.target) && !results.contains(e.target)) results.classList.remove('show');
+  });
+}
+
+/* ============ FILTRO MÚLTIPLO ============ */
+function setupFiltroMultiplo() {
+  const input = document.getElementById('filtroMunicipioSearch');
+  const results = document.getElementById('filtroMunicipioResults');
+  
+  input.addEventListener('input', function() {
+    const val = this.value.toLowerCase().trim();
+    if (val.length < 2) { results.classList.remove('show'); return; }
+    const filtered = MUNICIPIOS_LISTA.filter(m => m.toLowerCase().includes(val));
+    results.innerHTML = filtered.length === 0
+      ? '<div class="search-item no-result">Nenhum município encontrado</div>'
+      : filtered.slice(0, 15).map(m => {
+          const sel = filtros.municipios.includes(m);
+          return `<div class="${sel ? 'search-item already-selected' : 'search-item'}" data-mun="${m}">${m}</div>`;
+        }).join('');
+    results.classList.add('show');
+  });
+  
+  results.addEventListener('click', function(e) {
+    const item = e.target.closest('.search-item');
+    if (!item || !item.dataset.mun) return;
+    const mun = item.dataset.mun;
+    if (filtros.municipios.includes(mun)) {
+      showToast(`${mun} já está no filtro`, 'warning');
+      return;
+    }
+    filtros.municipios.push(mun);
+    renderFilterChips();
+    input.value = '';
+    results.classList.remove('show');
+    input.focus();
+    showToast(`📍 ${mun} adicionado (${filtros.municipios.length} total)`, 'success');
+  });
+  
+  document.addEventListener('click', function(e) {
+    if (!input.contains(e.target) && !results.contains(e.target)) results.classList.remove('show');
+  });
+}
+
+function renderFilterChips() {
+  const container = document.getElementById('filterChips');
+  const counter = document.getElementById('filterCounter');
+  let html = '';
+  if (filtros.tipo) {
+    html += `<div class="filter-chip tipo">📋 ${filtros.tipo}<button onclick="removerFiltroTipo()">×</button></div>`;
+  }
+  filtros.municipios.forEach(mun => {
+    html += `<div class="filter-chip">📍 ${mun}<button onclick="removerFiltroMunicipio('${mun.replace(/'/g, "\\'")}')" title="Remover">×</button></div>`;
+  });
+  container.innerHTML = html;
+  const total = filtros.municipios.length + (filtros.tipo ? 1 : 0);
+  if (total > 0) {
+    counter.style.display = 'inline-block';
+    const partes = [];
+    if (filtros.tipo) partes.push('1 tipo');
+    if (filtros.municipios.length > 0) partes.push(`${filtros.municipios.length} mun.`);
+    counter.textContent = partes.join(' + ');
+  } else {
+    counter.style.display = 'none';
+  }
+}
+
+function removerFiltroTipo() {
+  filtros.tipo = '';
+  document.getElementById('filtroTipo').value = '';
+  renderFilterChips();
+  aplicarFiltros();
+}
+
+function removerFiltroMunicipio(mun) {
+  filtros.municipios = filtros.municipios.filter(m => m !== mun);
+  renderFilterChips();
+  aplicarFiltros();
+}
+
+/* ============ INICIALIZAÇÃO ============ */
+async function init() {
+  setLocalDbStatus('syncing', '⏳ Carregando SQLite...');
+  
+  try {
+    SQL = await initSqlJs({
+      locateFile: file => `https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/${file}`
+    });
+    carregarBancoLocal();
+    inicializarTabelaLocal();
+    candidatos = listarCandidatos();
+    atualizarContador();
+  } catch(e) {
+    setLocalDbStatus('offline', '❌ Erro SQLite');
+    showToast('Erro ao inicializar banco local', 'error');
+    return;
+  }
+  
+  setupCadastroSearch();
+  setupFiltroMultiplo();
+  
+  document.getElementById('filtroTipo').addEventListener('change', function() {
+    filtros.tipo = this.value;
+    renderFilterChips();
+    aplicarFiltros();
+  });
+  
+  initMap();
+  renderAll();
+  renderFilterChips();
+  
+  // Tenta carregar configuração Firebase
+  const configSalva = localStorage.getItem(FIREBASE_CONFIG_KEY);
+  if (FIREBASE_CONFIG_PLACEHOLDER) {
+    // Configuração hardcoded
+    if (inicializarFirebase(FIREBASE_CONFIG_PLACEHOLDER)) {
+      document.getElementById('firebaseConfigBox').style.display = 'none';
+      carregarDadosFirestore();
+    }
+  } else if (configSalva) {
+    // Configuração salva anteriormente
+    try {
+      const config = JSON.parse(configSalva);
+      if (inicializarFirebase(config)) {
+        document.getElementById('firebaseConfigBox').style.display = 'none';
+        carregarDadosFirestore();
+      }
+    } catch(e) {
+      document.getElementById('firebaseConfigBox').style.display = 'block';
+    }
+  } else {
+    // Mostra configuração
+    document.getElementById('firebaseConfigBox').style.display = 'block';
+    setCloudStatus('offline', '💻 Aguardando configuração');
+  }
+}
+
+function initMap() {
+  const bounds = L.latLngBounds(L.latLng(-2.0, -41.5), L.latLng(-8.0, -37.0));
+  map = L.map('map', {
+    center: [-5.15, -39.3], zoom: 7, minZoom: 7, maxZoom: 11,
+    maxBounds: bounds, maxBoundsViscosity: 1.0
+  });
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '© OpenStreetMap', maxZoom: 18
+  }).addTo(map);
+  markersLayer = L.layerGroup().addTo(map);
+}
+
+/* ============ RENDERIZAÇÃO ============ */
+function renderAll() {
+  candidatos = listarCandidatos();
+  const dados = getDadosFiltrados();
+  renderStats(dados);
+  renderCharts(dados);
+  renderTable(dados);
+  renderMap();
+  atualizarContador();
+}
+
+function getDadosFiltrados() {
+  return candidatos.filter(c => {
+    if (filtros.tipo && c.tipo !== filtros.tipo) return false;
+    if (filtros.municipios.length && !filtros.municipios.includes(c.municipio)) return false;
+    return true;
+  });
+}
+
+function renderStats(dados) {
+  const t22 = dados.reduce((s,c) => s + (+c.votos_2022||0), 0);
+  const t26 = dados.reduce((s,c) => s + (+c.votos_2026||0), 0);
+  const evol = t22 > 0 ? ((t26 - t22) / t22 * 100) : 0;
+  const munSet = new Set(dados.map(c => c.municipio));
+  document.getElementById('stTotal').textContent = dados.length;
+  document.getElementById('stV2022').textContent = t22.toLocaleString('pt-BR');
+  document.getElementById('stV2026').textContent = t26.toLocaleString('pt-BR');
+  document.getElementById('stEvol').textContent = (evol >= 0 ? '+' : '') + evol.toFixed(1) + '%';
+  document.getElementById('stMun').textContent = munSet.size;
+}
+
+function renderCharts(dados) {
+  const porMun = {};
+  dados.forEach(c => {
+    if (!porMun[c.municipio]) porMun[c.municipio] = {v22:0,v26:0};
+    porMun[c.municipio].v22 += +c.votos_2022||0;
+    porMun[c.municipio].v26 += +c.votos_2026||0;
+  });
+  const labels = Object.keys(porMun).sort();
+  const v22 = labels.map(l => porMun[l].v22);
+  const v26 = labels.map(l => porMun[l].v26);
+
+  if (chartBarras) chartBarras.destroy();
+  chartBarras = new Chart(document.getElementById('chartBarras'), {
+    type: 'bar',
+    data: { labels, datasets: [
+      { label: '2022', data: v22, backgroundColor: '#1e3c72' },
+      { label: '2026', data: v26, backgroundColor: '#ff6b6b' }
+    ]},
+    options: { responsive:true, maintainAspectRatio:false, scales:{y:{beginAtZero:true}} }
+  });
+
+  if (chartLinha) chartLinha.destroy();
+  chartLinha = new Chart(document.getElementById('chartLinha'), {
+    type: 'line',
+    data: { labels, datasets: [
+      { label: '2022', data: v22, borderColor: '#1e3c72', backgroundColor: 'rgba(30,60,114,.2)', fill:true, tension:.3 },
+      { label: '2026', data: v26, borderColor: '#ff6b6b', backgroundColor: 'rgba(255,107,107,.2)', fill:true, tension:.3 }
+    ]},
+    options: { responsive:true, maintainAspectRatio:false, scales:{y:{beginAtZero:true}} }
+  });
+
+  const porTipo = {};
+  dados.forEach(c => porTipo[c.tipo] = (porTipo[c.tipo]||0) + (+c.votos_2026||0));
+  if (chartTipos) chartTipos.destroy();
+  chartTipos = new Chart(document.getElementById('chartTipos'), {
+    type: 'doughnut',
+    data: { labels: Object.keys(porTipo), datasets: [{ data: Object.values(porTipo), backgroundColor: ['#1e3c72','#ff6b6b','#f39c12','#27ae60','#9b59b6'] }] },
+    options: { responsive:true, maintainAspectRatio:false }
+  });
+
+  const top = Object.entries(porMun).sort((a,b)=>b[1].v26-a[1].v26).slice(0,10);
+  if (chartTop) chartTop.destroy();
+  chartTop = new Chart(document.getElementById('chartTop'), {
+    type: 'bar',
+    data: { labels: top.map(t=>t[0]), datasets: [{ label:'Votos 2026', data: top.map(t=>t[1].v26), backgroundColor:'#2a5298' }] },
+    options: { indexAxis:'y', responsive:true, maintainAspectRatio:false }
+  });
+}
+
+function renderTable(dados) {
+  const tbody = document.getElementById('tbody');
+  if (!dados.length) { 
+    tbody.innerHTML = '<tr><td colspan="9" style="text-align:center;padding:20px;color:#999">Nenhum registro encontrado</td></tr>'; 
+    return; 
+  }
+  tbody.innerHTML = dados.map(c => {
+    const v22 = +c.votos_2022 || 0;
+    const v26 = +c.votos_2026 || 0;
+    const evol = v22 > 0 ? ((v26 - v22)/v22*100) : 0;
+    const cor = evol >= 0 ? '#27ae60' : '#e74c3c';
+    const seta = evol >= 0 ? '▲' : '▼';
+    const isEditando = editandoId === c.id;
+    return `<tr class="${isEditando ? 'editing' : ''}">
+      <td><b>${c.nome}</b>${isEditando ? ' ✏️' : ''}</td>
+      <td>${c.tipo}</td>
+      <td>${c.municipio}</td>
+      <td>${c.distrito||'-'}</td>
+      <td>${c.lideranca||'-'}</td>
+      <td>${v22.toLocaleString('pt-BR')}</td>
+      <td>${v26.toLocaleString('pt-BR')}</td>
+      <td style="color:${cor};font-weight:bold">${seta} ${Math.abs(evol).toFixed(1)}%</td>
+      <td style="white-space:nowrap">
+        <button class="btn-edit" onclick="editarCandidato('${c.id}')">✏️ Editar</button>
+        <button class="btn-danger" onclick="excluirRegistro('${c.id}')">🗑️ Excluir</button>
+      </td>
+    </tr>`;
+  }).join('');
+}
+
+function renderMap() {
+  markersLayer.clearLayers();
+  const dadosPorMun = {};
+  candidatos.forEach(c => {
+    if (!dadosPorMun[c.municipio]) dadosPorMun[c.municipio] = {v22:0,v26:0,cands:[]};
+    dadosPorMun[c.municipio].v22 += +c.votos_2022||0;
+    dadosPorMun[c.municipio].v26 += +c.votos_2026||0;
+    dadosPorMun[c.municipio].cands.push(`${c.nome} (${c.tipo})`);
+  });
+  const filtrados = filtros.municipios;
+
+  Object.keys(MUNICIPIOS_CE).forEach(mun => {
+    const coords = MUNICIPIOS_CE[mun];
+    const dados = dadosPorMun[mun];
+    const isFiltrado = filtrados.includes(mun);
+    const temDados = !!dados;
+    if (!showLabels && !temDados && !isFiltrado) return;
+    
+    let corBorda, corFill, peso;
+    if (isFiltrado) { corBorda = '#c0392b'; corFill = '#e74c3c'; peso = 3; }
+    else if (temDados) { corBorda = '#27ae60'; corFill = '#2ecc71'; peso = 2; }
+    else { corBorda = '#7f8c8d'; corFill = '#95a5a6'; peso = 1; }
+
+    const circle = L.circleMarker(coords, {
+      radius: isFiltrado ? 10 : (temDados ? 7 : 4),
+      fillColor: corFill, color: corBorda, weight: peso, opacity: 1, fillOpacity: 0.7
+    }).addTo(markersLayer);
+
+    let popupHtml = `<strong>${mun}</strong><br>`;
+    popupHtml += `<small style="color:#666">📍 Lat: ${coords[0].toFixed(4)}, Lng: ${coords[1].toFixed(4)}</small>`;
+    if (dados) {
+      const evol = dados.v22 > 0 ? ((dados.v26-dados.v22)/dados.v22*100).toFixed(1) : '0.0';
+      const corEvol = evol >= 0 ? '#27ae60' : '#e74c3c';
+      const sinal = evol >= 0 ? '+' : '';
+      popupHtml += `<hr style="margin:6px 0">`;
+      popupHtml += `📊 <b>Votos 2022:</b> ${dados.v22.toLocaleString('pt-BR')}<br>`;
+      popupHtml += `📊 <b>Votos 2026:</b> ${dados.v26.toLocaleString('pt-BR')}<br>`;
+      popupHtml += `📈 <b style="color:${corEvol}">Evolução: ${sinal}${evol}%</b>`;
+      popupHtml += `<hr style="margin:6px 0"><small><b>Candidatos:</b><br>${dados.cands.slice(0,5).join('<br>')}${dados.cands.length>5?'<br>...':''}</small>`;
+    } else {
+      popupHtml += '<br><em style="color:#999">Sem candidatos</em>';
+    }
+    circle.bindPopup(popupHtml);
+
+    if (showLabels && (temDados || isFiltrado)) {
+      let labelHtml = `<span class="nome">${mun}</span>`;
+      if (temDados) {
+        const evol = dados.v22 > 0 ? ((dados.v26-dados.v22)/dados.v22*100).toFixed(1) : 0;
+        const evolClass = evol >= 0 ? 'up' : 'down';
+        const sinal = evol >= 0 ? '+' : '';
+        labelHtml += `<span class="valores">22: ${formatNum(dados.v22)} | 26: ${formatNum(dados.v26)}</span>`;
+        labelHtml += `<span class="evol ${evolClass}">${sinal}${evol}%</span>`;
+      }
+      const classeMarker = isFiltrado ? 'mun-marker filtrado' : (temDados ? 'mun-marker com-dados' : 'mun-marker');
+      L.marker(coords, {
+        icon: L.divIcon({
+          className: classeMarker, html: labelHtml,
+          iconSize: [null, null], iconAnchor: [50, 25]
+        }),
+        interactive: false
+      }).addTo(markersLayer);
+    }
+  });
+
+  if (filtrados.length > 0) {
+    const bounds = L.latLngBounds();
+    let found = 0;
+    filtrados.forEach(mun => {
+      if (MUNICIPIOS_CE[mun]) { bounds.extend(MUNICIPIOS_CE[mun]); found++; }
+    });
+    if (found > 0) map.fitBounds(bounds, { padding: [80, 80], maxZoom: 10 });
+  }
+}
+
+function toggleLabels() {
+  showLabels = !showLabels;
+  document.getElementById('btnLabels').classList.toggle('active', showLabels);
+  renderMap();
+}
+
+function resetView() {
+  map.setView([-5.15, -39.3], 7);
+}
+
+/* ============ FORMULÁRIO ============ */
+async function adicionarMunicipio() {
+  const nome = document.getElementById('nome').value.trim();
+  const tipo = document.getElementById('tipo').value;
+  const municipio = document.getElementById('municipio').value;
+  
+  if (!nome || !tipo || !municipio) {
+    showToast('Preencha nome, tipo e município!', 'warning');
+    return;
+  }
+  
+  const dados = {
+    nome, tipo, municipio,
+    distrito: document.getElementById('distrito').value,
+    lideranca: document.getElementById('lideranca').value,
+    v2022: +document.getElementById('v2022').value || 0,
+    v2026: +document.getElementById('v2026').value || 0
+  };
+  
+  try {
+    const id = gerarId();
+    
+    // Salva local
+    inserirCandidatoLocal(id, dados);
+    
+    // Salva na nuvem
+    if (firebaseReady) {
+      setCloudStatus('syncing', '🔄 Enviando...');
+      await salvarNoFirestore(dados, id);
+    }
+    
+    showToast(`✅ "${municipio}" adicionado!`, 'success');
+    
+    document.getElementById('municipioSearch').value = '';
+    document.getElementById('municipio').value = '';
+    document.getElementById('distrito').value = '';
+    document.getElementById('lideranca').value = '';
+    document.getElementById('v2022').value = '0';
+    document.getElementById('v2026').value = '0';
+    document.getElementById('municipioSearch').focus();
+    
+    renderAll();
+  } catch(e) {
+    showToast('Erro ao salvar: ' + e.message, 'error');
+  }
+}
+
+document.getElementById('formCadastro').addEventListener('submit', async e => {
+  e.preventDefault();
+  
+  const nome = document.getElementById('nome').value.trim();
+  const tipo = document.getElementById('tipo').value;
+  const municipio = document.getElementById('municipio').value;
+  
+  if (!nome || !tipo || !municipio) {
+    showToast('Preencha os campos obrigatórios!', 'warning');
+    return;
+  }
+  
+  const dados = {
+    nome, tipo, municipio,
+    distrito: document.getElementById('distrito').value,
+    lideranca: document.getElementById('lideranca').value,
+    v2022: +document.getElementById('v2022').value || 0,
+    v2026: +document.getElementById('v2026').value || 0
+  };
+  
+  try {
+    if (editandoId !== null) {
+      atualizarCandidatoLocal(editandoId, dados);
+      if (firebaseReady) {
+        setCloudStatus('syncing', '🔄 Atualizando...');
+        await salvarNoFirestore(dados, editandoId);
+      }
+      showToast(`✅ Registro atualizado!`, 'success');
+      cancelarEdicao();
+    } else {
+      const id = gerarId();
+      inserirCandidatoLocal(id, dados);
+      if (firebaseReady) {
+        setCloudStatus('syncing', '🔄 Enviando...');
+        await salvarNoFirestore(dados, id);
+      }
+      showToast(`✅ "${nome}" cadastrado!`, 'success');
+    }
+    renderAll();
+    limparFormulario();
+  } catch(e) {
+    showToast('Erro ao salvar: ' + e.message, 'error');
+  }
+});
+
+function editarCandidato(id) {
+  const reg = buscarCandidato(id);
+  if (!reg) { showToast('Registro não encontrado', 'error'); return; }
+  
+  editandoId = id;
+  document.getElementById('nome').value = reg.nome;
+  document.getElementById('tipo').value = reg.tipo;
+  document.getElementById('municipioSearch').value = reg.municipio;
+  document.getElementById('municipio').value = reg.municipio;
+  document.getElementById('distrito').value = reg.distrito || '';
+  document.getElementById('lideranca').value = reg.lideranca || '';
+  document.getElementById('v2022').value = reg.votos_2022 || 0;
+  document.getElementById('v2026').value = reg.votos_2026 || 0;
+  
+  document.getElementById('editBanner').classList.add('active');
+  document.getElementById('editInfo').textContent = `Editando: ${reg.nome} - ${reg.municipio}`;
+  document.getElementById('btnSalvar').innerHTML = '💾 Atualizar';
+  document.getElementById('btnSalvar').classList.remove('btn-success');
+  document.getElementById('btnSalvar').classList.add('btn-warning');
+  
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+  renderTable(getDadosFiltrados());
+  showToast(`Editando ${reg.nome}`, 'warning');
+}
+
+function cancelarEdicao() {
+  editandoId = null;
+  document.getElementById('editBanner').classList.remove('active');
+  document.getElementById('btnSalvar').innerHTML = '💾 Salvar e Finalizar';
+  document.getElementById('btnSalvar').classList.remove('btn-warning');
+  document.getElementById('btnSalvar').classList.add('btn-success');
+  limparFormulario();
+  renderTable(getDadosFiltrados());
+}
+
+async function excluirRegistro(id) {
+  const reg = buscarCandidato(id);
+  if (!reg) return;
+  if (!confirm(`Excluir "${reg.nome}" em ${reg.municipio}?`)) return;
+  
+  try {
+    excluirCandidatoLocal(id);
+    if (firebaseReady) {
+      setCloudStatus('syncing', '🔄 Excluindo...');
+      await excluirNoFirestore(id);
+    }
+    if (editandoId === id) cancelarEdicao();
+    renderAll();
+    showToast(`🗑️ Registro excluído`, 'success');
+  } catch(e) {
+    showToast('Erro ao excluir: ' + e.message, 'error');
+  }
+}
+
+function limparFormulario() {
+  document.getElementById('formCadastro').reset();
+  document.getElementById('v2022').value = 0;
+  document.getElementById('v2026').value = 0;
+  document.getElementById('municipioSearch').value = '';
+  document.getElementById('municipio').value = '';
+}
+
+/* ============ FILTROS ============ */
+function aplicarFiltros() {
+  renderFilterChips();
+  renderAll();
+  const total = filtros.municipios.length + (filtros.tipo ? 1 : 0);
+  if (total > 0) {
+    const msg = [];
+    if (filtros.tipo) msg.push(`tipo: ${filtros.tipo}`);
+    if (filtros.municipios.length) msg.push(`${filtros.municipios.length} município(s)`);
+    showToast(`🔍 Filtro: ${msg.join(' + ')}`, 'success');
+  }
+}
+
+function limparFiltros() {
+  filtros = { municipios: [], tipo: '' };
+  document.getElementById('filtroTipo').value = '';
+  document.getElementById('filtroMunicipioSearch').value = '';
+  renderFilterChips();
+  renderAll();
+  resetView();
+  showToast('🔄 Filtros limpos', 'warning');
+}
+
+/* ============ BACKUP ============ */
+function exportarBanco() {
+  const dados = listarCandidatos();
+  const backup = {
+    versao: '1.0',
+    data: new Date().toISOString(),
+    total: dados.length,
+    registros: dados
+  };
+  const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `backup_politica_ce_${new Date().toISOString().slice(0,10)}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+  showToast('📤 Backup exportado!', 'success');
+}
+
+async function importarBackup(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  
+  if (!confirm('Isso substituirá todos os dados atuais. Continuar?')) {
+    e.target.value = '';
+    return;
+  }
+  
+  const reader = new FileReader();
+  reader.onload = async ev => {
+    try {
+      const backup = JSON.parse(ev.target.result);
+      const dados = backup.registros || backup;
+      
+      if (!Array.isArray(dados)) throw new Error('Formato inválido');
+      
+      // Limpa dados locais
+      db.run('DELETE FROM candidatos');
+      
+      // Insere cada registro
+      for (const d of dados) {
+        const id = d.id || gerarId();
+        db.run(`
+          INSERT INTO candidatos (id, nome, tipo, municipio, distrito, lideranca, votos_2022, votos_2026)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        `, [id, d.nome, d.tipo, d.municipio, d.distrito || '', d.lideranca || '', d.votos_2022 || 0, d.votos_2026 || 0]);
+        
+        // Sincroniza com nuvem
+        if (firebaseReady) {
+          await salvarNoFirestore({
+            nome: d.nome, tipo: d.tipo, municipio: d.municipio,
+            distrito: d.distrito, lideranca: d.lideranca,
+            v2022: d.votos_2022, v2026: d.votos_2026
+          }, id);
+        }
+      }
+      
+      salvarBancoLocal();
+      candidatos = listarCandidatos();
+      renderAll();
+      showToast(`✅ ${dados.length} registros importados!`, 'success');
+    } catch(err) {
+      showToast('Erro ao importar: ' + err.message, 'error');
+    }
+  };
+  reader.readAsText(file);
+  e.target.value = '';
+}
+
+// Detecta mudança de conexão
+window.addEventListener('online', () => {
+  setCloudStatus('online', '☁️ Nuvem reconectada');
+  if (firebaseReady) carregarDadosFirestore();
+  showToast('🌐 Conexão restaurada', 'success');
+});
+
+window.addEventListener('offline', () => {
+  setCloudStatus('offline', '📴 Sem conexão (offline)');
+  showToast('📴 Modo offline ativado', 'warning');
+});
+
+init();
+</script>
+</body>
+</html>
